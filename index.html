@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Леон та Чарлі: Математична пригода</title>
+    <style>
+        :root { --main-green: #22c55e; --sky-blue: #7dd3fc; --path-brown: #a8a29e; }
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background: #f0fdf4; margin: 0; display: flex; justify-content: center; align-items: center; min-height: 100vh; overflow-x: hidden; }
+        .game-wrapper { width: 850px; background: white; padding: 25px; border-radius: 30px; box-shadow: 0 20px 50px rgba(0,0,0,0.15); border: 8px solid #bbf7d0; text-align: center; }
+        
+        /* ЛОКАЦІЯ ГРИ */
+        #game-viewport { 
+            position: relative; width: 800px; height: 380px; background: var(--sky-blue); 
+            margin: 0 auto; border-radius: 20px; border: 4px solid #166534; overflow: hidden;
+            background-image: linear-gradient(to bottom, var(--sky-blue) 60%, #15803d 60%);
+        }
+        .path { position: absolute; bottom: 40px; width: 100%; height: 60px; background: var(--path-brown); z-index: 1; }
+        
+        /* ПЕРСОНАЖІ */
+        .sprite { position: absolute; background-size: contain; background-repeat: no-repeat; z-index: 10; transition: left 1s linear; }
+        #leon { width: 80px; height: 110px; bottom: 50px; left: 50px; background-image: url('https://cdn-icons-png.flaticon.com/512/3048/3048122.png'); }
+        #charlie { width: 65px; height: 65px; bottom: 50px; right: 40px; display: none; background-image: url('https://cdn-icons-png.flaticon.com/512/616/616408.png'); }
+        #obstacle { width: 80px; height: 100px; bottom: 55px; position: absolute; background-image: url('https://cdn-icons-png.flaticon.com/512/489/489969.png'); display: none; }
+
+        /* АНІМАЦІЯ ХОДИ */
+        .walking { animation: bob 0.4s infinite alternate; }
+        @keyframes bob { from { transform: translateY(0); } to { transform: translateY(-12px); } }
+
+        /* ІНТЕРФЕЙС */
+        .btn { padding: 15px 35px; font-size: 18px; cursor: pointer; background: var(--main-green); color: white; border: none; border-radius: 15px; margin: 10px; font-weight: bold; transition: 0.3s; box-shadow: 0 4px 0 #15803d; }
+        .btn:active { transform: translateY(4px); box-shadow: none; }
+        .btn-teacher { background: #6366f1; box-shadow: 0 4px 0 #4338ca; }
+        
+        textarea { width: 90%; padding: 15px; border-radius: 12px; border: 3px solid #bbf7d0; font-size: 16px; margin: 10px 0; }
+        #math-input { padding: 12px; font-size: 24px; width: 140px; border: 3px solid var(--main-green); border-radius: 10px; text-align: center; }
+        
+        #link-box { background: #f8fafc; padding: 15px; border-radius: 15px; border: 2px dashed #6366f1; margin-top: 15px; word-break: break-all; }
+        .hidden { display: none !important; }
+        .lives { font-size: 28px; color: #ef4444; margin: 10px 0; }
+        .star { font-size: 60px; color: #facc15; text-shadow: 2px 2px 0 #854d0e; }
+        
+        .report-card { text-align: left; max-height: 200px; overflow-y: auto; background: #f9fafb; padding: 15px; border-radius: 10px; margin-top: 15px; }
+    </style>
+</head>
+<body>
+
+<div class="game-wrapper">
+    <div id="screen-start">
+        <h1>🐾 Леон шукає Чарлі</h1>
+        <p>Допоможи Леону знайти його друга, розв'язуючи математичні цікавинки!</p>
+        <button class="btn" style="background:#3b82f6; box-shadow: 0 4px 0 #1d4ed8;" onclick="startAsStudent()">Учень: Почати гру</button>
+        <button class="btn btn-teacher" onclick="enterTeacherMode()">⚙️ Режим вчителя</button>
+    </div>
+
+    <div id="screen-teacher" class="hidden">
+        <h2>Налаштування уроку</h2>
+        <p>Введіть завдання (формат: <b>завдання=відповідь</b> через крапку з комою)</p>
+        <textarea id="teacher-tasks" rows="5">2+2=4; 15-5=10; 4*2=8; x+3=10,7</textarea>
+        <br>
+        <button class="btn" onclick="generateStudentLink()">Згенерувати посилання</button>
+        <div id="link-box" class="hidden"></div>
+        <br><button class="btn" style="background:#94a3b8; box-shadow: 0 4px 0 #475569;" onclick="location.reload()">Назад</button>
+    </div>
+
+    <div id="screen-game" class="hidden">
+        <div id="game-viewport">
+            <div class="path"></div>
+            <div id="leon" class="sprite"></div>
+            <div id="charlie" class="sprite"></div>
+            <div id="obstacle"></div>
+        </div>
+
+        <div id="interaction-panel">
+            <div id="lives-display" class="lives">❤️❤️❤️</div>
+            <h2 id="task-prompt">Леон вирушає у дорогу...</h2>
+            
+            <div id="input-zone" class="hidden">
+                <input type="text" id="math-input" placeholder="?" autocomplete="off">
+                <button class="btn" onclick="processAnswer()">Відповісти</button>
+            </div>
+
+            <div id="final-stats" class="hidden">
+                <div id="stars-display" class="star"></div>
+                <h2 id="final-msg"></h2>
+                <div id="detailed-report" class="report-card"></div>
+                <button class="btn" onclick="location.reload()">Грати ще раз</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    let gameData = [];
+    let studentAnswers = [];
+    let currentIdx = 0;
+    let userLives = 3;
+    let leonLeft = 50;
+
+    // Перевірка посилання при старті
+    window.onload = function() {
+        const urlParams = new URLSearchParams(window.location.search);
+        const data = urlParams.get('game');
+        if (data) {
+            try {
+                gameData = JSON.parse(decodeURIComponent(escape(atob(data))));
+                switchToGame();
+            } catch (e) { console.error("Помилка даних"); }
+        }
+    };
+
+    function enterTeacherMode() {
+        if (prompt("Введіть пароль:") === "1234") {
+            document.getElementById('screen-start').classList.add('hidden');
+            document.getElementById('screen-teacher').classList.remove('hidden');
+        } else { alert("Доступ обмежено!"); }
+    }
+
+    function generateStudentLink() {
+        const raw = document.getElementById('teacher-tasks').value;
+        const tasks = raw.split(';').filter(t => t.includes('=')).map(t => {
+            const parts = t.split('=');
+            return { q: parts[0].trim(), a: parts[1].trim() };
+        });
+        
+        if (tasks.length === 0) return alert("Введіть завдання правильно!");
+        
+        const encoded = btoa(unescape(encodeURIComponent(JSON.stringify(tasks))));
+        const link = window.location.origin + window.location.pathname + "?game=" + encoded;
+        
+        const box = document.getElementById('link-box');
+        box.innerHTML = `<b>Посилання для учнів:</b><br><a href="${link}">${link}</a>`;
+        box.classList.remove('hidden');
+    }
+
+    function startAsStudent() {
+        alert("Увійдіть за посиланням від вчителя!");
+    }
+
+    function switchToGame() {
+        document.getElementById('screen-start').classList.add('hidden');
+        document.getElementById('screen-game').classList.remove('hidden');
+        setTimeout(moveLeon, 1000);
+    }
+
+    function moveLeon() {
+        document.getElementById('input-zone').classList.add('hidden');
+        document.getElementById('obstacle').style.display = 'none';
+        document.getElementById('task-prompt').innerText = "Леон іде лісом...";
+        
+        const leon = document.getElementById('leon');
+        leon.classList.add('walking');
+        leonLeft += 140;
+        leon.style.left = leonLeft + "px";
+
+        setTimeout(() => {
+            leon.classList.remove('walking');
+            showObstacle();
+        }, 1200);
+    }
+
+    function showObstacle() {
+        const obs = document.getElementById('obstacle');
+        obs.style.left = (leonLeft + 100) + "px";
+        obs.style.display = 'block';
+        
+        document.getElementById('task-prompt').innerText = "Розв'яжи: " + gameData[currentIdx].q;
+        document.getElementById('input-zone').classList.remove('hidden');
+        document.getElementById('math-input').focus();
+    }
+
+    function processAnswer() {
+        const val = document.getElementById('math-input').value.trim();
+        studentAnswers.push(val);
+
+        if (val !== gameData[currentIdx].a) {
+            userLives--;
+            document.getElementById('lives-display').innerText = "❤️".repeat(userLives) + "🖤".repeat(3 - userLives);
+        }
+
+        document.getElementById('math-input').value = "";
+        currentIdx++;
+
+        if (userLives <= 0 || currentIdx >= gameData.length) {
+            endGame();
+        } else {
+            moveLeon();
+        }
+    }
+
+    function endGame() {
+        document.getElementById('input-zone').classList.add('hidden');
+        document.getElementById('obstacle').style.display = 'none';
+        document.getElementById('task-prompt').classList.add('hidden');
+        document.getElementById('final-stats').classList.remove('hidden');
+
+        let correct = 0;
+        let reportHtml = "<b>Твої результати:</b><br>";
+        
+        gameData.forEach((task, i) => {
+            const isOk = studentAnswers[i] === task.a;
+            if (isOk) correct++;
+            reportHtml += `<div style="color:${isOk?'green':'red'}">${task.q} = ${task.a} (Твій варіант: ${studentAnswers[i] || '—'})</div>`;
+        });
+
+        const score = (correct / gameData.length) * 100;
+        let stars = "🖤🖤🖤";
+        if (score >= 75) stars = "⭐⭐⭐";
+        else if (score >= 50) stars = "⭐⭐";
+        else if (score >= 25) stars = "⭐";
+
+        document.getElementById('stars-display').innerText = stars;
+        document.getElementById('final-msg').innerText = userLives > 0 ? "Чарлі знайдено! Ви герої!" : "Спробуй ще раз!";
+        document.getElementById('detailed-report').innerHTML = reportHtml;
+
+        if (correct > 0 && userLives > 0) {
+            document.getElementById('leon').style.left = "650px";
+            document.getElementById('charlie').style.display = 'block';
+        }
+    }
+</script>
+
+</body>
+</html>
